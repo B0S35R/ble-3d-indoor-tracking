@@ -69,6 +69,9 @@ backend/
   app_integrated.py        # Main backend server + pipeline
   database.py              # SQLite management
   trilateration_algorithm.py
+  auth.py
+  aruba_decoder.py
+  websocket_server.py
 
 frontend/
   index.html               # 3D monitor UI
