@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLE 3D Monitor</title>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    :root {
+      --topbar-blue: #1565c0;
+      --topbar-blue-dark: #0f4f98;
+      --page-bg: #eef2f7;
+      --viewer-bg: linear-gradient(180deg, #edf2f7 0%, #dfe7f1 100%);
+      --sidebar-bg: #ffffff;
+      --sidebar-border: #000000;
+      --panel-bg: #4a4a4a;
+      --panel-bg-soft: #565656;
+      --panel-border: #2d2d2d;
+      --panel-title: #ffffff;
+      --panel-text: #ffffff;
+      --panel-muted: rgba(255,255,255,0.78);
+      --table-border: rgba(255,255,255,0.18);
+      --accent-cyan: #8be6ff;
+      --accent-yellow: #ffd86e;
+      --accent-green: #91ffbf;
+      --accent-red: #ff6f61;
+      --shadow-soft: 0 10px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+      background: var(--page-bg);
+      color: #111827;
+    }
+
+    #topbar{
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 96px;
+      background: linear-gradient(
+        180deg,
+        #0f4fa8 0%,
+        #0c4693 100%
+      );
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      gap: 20px;
+      z-index: 1000;
+      border-bottom: 2px solid #0a3e86;
+    }
+
+    .topbarControls{
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #systemTitle {
+    margin-right: 24px;
+    color: #ffffff;
+    }
+
+    .systemTitleWrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    }
+
+    .systemTitleIcon {
+    width: 62px;
+    height: 62px;
+    flex: 0 0 62px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 18px;
+
+    background: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.08) 100%);
+    border: 1px solid rgba(255,255,255,0.20);
+
+    font-size: 30px;
+    line-height: 1;
+
+    box-shadow:
+        0 8px 18px rgba(0,0,0,0.18),
+        inset 0 1px 0 rgba(255,255,255,0.16);
+    }
+
+    .systemTitleText {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    }
+
+    .systemTitleMain {
+    font-size: 34px;
+    font-weight: 900;
+    line-height: 1.02;
+    letter-spacing: 0.4px;
+    color: #ffffff;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.22);
+    white-space: nowrap;
+    }
+
+    .systemTitleSub {
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: rgba(255,255,255,0.94);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.20);
+    white-space: nowrap;
+    }
+
+    .toolbarDivider {
+      width: 1px;
+      height: 30px;
+      background: rgba(255,255,255,0.28);
+      flex: 0 0 auto;
+    }
+
+    #connectionStatus {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 22px;
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: 14px;
+      color: #ffffff;
+      background: linear-gradient(
+          180deg,
+          rgba(255,255,255,0.18),
+          rgba(255,255,255,0.05)
+      );
+      border: 1px solid rgba(255,255,255,0.25);
+      backdrop-filter: blur(4px);
+      box-shadow:
+          inset 0 1px 0 rgba(255,255,255,0.15),
+          0 4px 10px rgba(0,0,0,0.15);
+    }
+
+    #connectionStatus::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px #4ade80;
+    }
+
+    #connectionStatus.connected {
+      border: 1px solid rgba(74,222,128,0.5);
+      background: linear-gradient(
+          180deg,
+          rgba(74,222,128,0.25),
+          rgba(74,222,128,0.05)
+      );
+    }
+
+    #connectionStatus.disconnected::before{
+      background:#ff5e57;
+      box-shadow:0 0 8px #ff5e57;
+    }
+
+    #connectionStatus.connecting::before{
+      background:#ffd166;
+      box-shadow:0 0 8px #ffd166;
+    }
+
+    #connectionStatus.status-connected { color: #b6ffb1; }
+    #connectionStatus.status-connecting { color: #ffe08a; }
+    #connectionStatus.status-disconnected { color: #ffb2ab; }
+
+    .toolbar-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: rgba(255,255,255,0.96);
+      white-space: nowrap;
+    }
+
+    #floorSelector,
+    #toggleAllFloorsBtn,
+    #toggleTrailsBtn,
+    #toggleHeatmapBtn,
+    #clearHeatmapBtn {
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.35);
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 700;
+      outline: none;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    #floorSelector { min-width: 110px; }
+
+    #floorSelector:hover,
+    #toggleAllFloorsBtn:hover,
+    #toggleTrailsBtn:hover,
+    #toggleHeatmapBtn:hover,
+    #clearHeatmapBtn:hover {
+      background: rgba(255,255,255,0.22);
+      border-color: rgba(255,255,255,0.55);
+      transform: translateY(-1px);
+    }
+
+    #floorSelector option { color: #111; }
+
+    #viewer {
+    position: absolute;
+    top: 96px;
+    left: 0;
+    right: 380px;
+    bottom: 0;
+    overflow: hidden;
+    background: #1a2332;
+    z-index: 1;
+    }
+
+    #viewerLoading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 20;
+      background: rgba(24, 24, 27, 0.82);
+      color: white;
+      padding: 24px 36px;
+      border-radius: 20px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-align: center;
+      min-width: 320px;
+      box-shadow: 0 18px 42px rgba(0,0,0,0.25);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    #overviewShortcutTop {
+    position: relative;
+
+    height: 46px;
+    min-width: 170px;
+    padding: 0 22px;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+
+    border-radius: 999px;
+    text-decoration: none;
+
+    background: linear-gradient(
+        90deg,
+        #114a9d 0%,
+        #1b5fcb 40%,
+        #27b7d8 100%
+    );
+
+    border: 1px solid rgba(255,255,255,0.22);
+
+    box-shadow:
+        0 10px 22px rgba(0,0,0,0.28),
+        0 0 12px rgba(21,101,192,0.25),
+        inset 0 1px 0 rgba(255,255,255,0.18);
+
+    transition:
+        transform 0.18s ease,
+        box-shadow 0.18s ease,
+        filter 0.18s ease,
+        background 0.18s ease;
+    }
+
+    #overviewShortcutTop:hover {
+    transform: translateY(-2px) scale(1.02);
+
+    filter: brightness(1.08);
+
+    box-shadow:
+        0 14px 28px rgba(0,0,0,0.32),
+        0 0 18px rgba(27,183,216,0.55),
+        0 0 32px rgba(21,101,192,0.35),
+        inset 0 1px 0 rgba(255,255,255,0.20);
+    }
+
+    #overviewShortcutTop:active {
+    transform: translateY(1px) scale(0.97);
+
+    box-shadow:
+        0 4px 10px rgba(0,0,0,0.30),
+        inset 0 2px 6px rgba(0,0,0,0.35);
+    }
+
+    #overviewShortcutTop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+
+    background: radial-gradient(
+        circle at 30% 30%,
+        rgba(255,255,255,0.25),
+        rgba(255,255,255,0) 60%
+    );
+
+    opacity: 0.35;
+    pointer-events: none;
+    }
+
+    .overviewShortcutTopText {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    .overviewShortcutTopArrow {
+      font-size: 15px;
+      font-weight: 900;
+      color: rgba(255,255,255,0.92);
+      line-height: 1;
+    }
+
+    /* Right floating buttons */
+    #floatingActionControls {
+    position: absolute;
+    top: 114px;
+    right: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    z-index: 1200;
+    pointer-events: auto;
+    z-index: 1200;
+    }
+
+    .fabBtn {
+    position: relative;
+    width: 58px;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 16px;
+    background: linear-gradient(180deg, #071631 0%, #0b214e 100%);
+
+    /* บังคับกรอบดำ */
+    border: 4px solid #0c4693 !important;
+
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    outline: none;
+    overflow: visible;
+    isolation: isolate;
+
+    transition:
+        transform 0.18s ease,
+        box-shadow 0.18s ease,
+        border-color 0.18s ease,
+        background 0.18s ease,
+        filter 0.18s ease;
+
+    box-shadow:
+        0 8px 20px rgba(0,0,0,0.34),
+        inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    /* วงเรืองแสงรอบนอก */
+    .fabBtn::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 22px;
+    background: radial-gradient(circle, rgba(76,124,255,0.28) 0%, rgba(76,124,255,0.10) 45%, rgba(76,124,255,0.00) 75%);
+    opacity: 0;
+    transform: scale(0.92);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    pointer-events: none;
+    z-index: -1;
+    }
+
+    /* เส้นกรอบ hover เพิ่มอีกชั้น */
+    .fabBtn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,0.10);
+    pointer-events: none;
+    }
+
+    .fabIcon {
+    font-size: 25px;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    transform: translateY(1px);
+    pointer-events: none;
+    transition: transform 0.18s ease, text-shadow 0.18s ease;
+    text-shadow:
+        0 0 8px rgba(255,255,255,0.16),
+        0 0 14px rgba(80,150,255,0.14);
+    }
+
+    .fabBtn:hover {
+    transform: translateY(-3px) scale(1.03);
+    background: linear-gradient(180deg, #0a2048 0%, #10306c 100%);
+    border-color: #9fc0ff;
+    filter: brightness(1.05);
+    box-shadow:
+        0 14px 28px rgba(0,0,0,0.42),
+        0 0 0 3px rgba(90,132,255,0.18),
+        0 0 18px rgba(60,108,255,0.34),
+        0 0 34px rgba(60,108,255,0.22);
+    }
+
+    .fabBtn:hover .fabIcon {
+    transform: scale(1.06);
+    text-shadow:
+        0 0 10px rgba(255,255,255,0.22),
+        0 0 18px rgba(120,180,255,0.28);
+    }
+
+    .fabBtn:hover::before {
+    opacity: 1;
+    transform: scale(1);
+    }
+
+    .fabBtn:focus-visible {
+    transform: translateY(-2px) scale(1.02);
+    border-color: #cfe0ff;
+    box-shadow:
+        0 0 0 4px rgba(120,170,255,0.22),
+        0 12px 26px rgba(0,0,0,0.38),
+        0 0 22px rgba(60,108,255,0.32);
+    }
+
+    .fabBtn:active {
+    transform: scale(0.95);
+    }
+
+    .fabBtn.isOn {
+    background: linear-gradient(180deg, #0d2d73 0%, #143f9a 100%);
+    border-color: #a9bcff;
+    box-shadow:
+        0 10px 24px rgba(0,0,0,0.42),
+        0 0 0 3px rgba(80,120,255,0.24),
+        0 0 18px rgba(60,108,255,0.50),
+        0 0 34px rgba(60,108,255,0.32);
+    }
+
+    .fabBtn.isOff {
+    background: linear-gradient(180deg, #071631 0%, #0b214e 100%);
+    border-color: rgba(90,132,255,0.95);
+    box-shadow:
+        0 8px 20px rgba(0,0,0,0.34),
+        inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    .fabBtn.isDanger {
+    background: linear-gradient(180deg, #2a1020 0%, #451328 100%);
+    border-color: #ff6b8b;
+    }
+
+    .fabBtn.isDanger:hover {
+    background: linear-gradient(180deg, #34142a 0%, #5e1730 100%);
+    border-color: #ff9ab0;
+    box-shadow:
+        0 14px 28px rgba(0,0,0,0.42),
+        0 0 0 3px rgba(255,100,130,0.18),
+        0 0 18px rgba(255,90,120,0.34),
+        0 0 34px rgba(255,90,120,0.22);
+    }
+
+    .fabBtn[data-tooltip]::marker {
+    content: "";
+    }
+
+    .fabBtn[data-tooltip] .fabTooltip {
+    display: none;
+    }
+
+    .fabBtn[data-tooltip]:hover .fabTooltip,
+    .fabBtn[data-tooltip]:focus-visible .fabTooltip {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+    }
+
+    .fabTooltip {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 12px);
+    transform: translateY(-50%) translateX(6px);
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(10, 14, 24, 0.96);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 10px 24px rgba(0,0,0,0.34);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 20;
+    }
+
+    .fabTooltip::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -6px;
+    width: 10px;
+    height: 10px;
+    background: rgba(10, 14, 24, 0.96);
+    border-top: 1px solid rgba(255,255,255,0.12);
+    border-right: 1px solid rgba(255,255,255,0.12);
+    transform: translateY(-50%) rotate(45deg);
+    }
+
+    #sidebar {
+      position: absolute;
+      top: 96px;
+      right: 0;
+      width: 380px;
+      bottom: 0;
+      z-index: 1000;
+
+      background: #121821;
+
+      border-left: 2px solid #0f1722;
+
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .panelSection {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .panelTitle {
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 12px;
+      color: var(--panel-title);
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      border-bottom: 1px solid rgba(255,255,255,0.18);
+      padding-bottom: 8px;
+    }
+
+    .panelItem {
+      font-size: 13px;
+      margin-bottom: 8px;
+      color: var(--panel-text);
+      word-break: break-word;
+      line-height: 1.45;
+    }
+
+    .panelItem:last-child { margin-bottom: 0; }
+    .panelItem span { color: #fff; font-weight: 800; }
+
+    .panelHint {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--panel-muted);
+      margin-bottom: 10px;
+    }
+
+    .infoGrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .infoCard {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px;
+      padding: 10px;
+      min-width: 0;
+    }
+
+    .infoLabel {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.35px;
+      opacity: 0.82;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.86);
+    }
+
+    .infoValue {
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+      word-break: break-word;
+      line-height: 1.35;
+    }
+
+    .gatewayDebugCard {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .gatewayDebugTitle {
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: var(--accent-cyan);
+      word-break: break-all;
+    }
+
+    .gatewayDebugRow {
+      font-size: 12px;
+      margin-bottom: 4px;
+      color: #fff;
+    }
+
+    .gatewayDebugMuted { opacity: 0.78; }
+
+    .miniTable,
+    .rawBeaconTable,
+    .compareTable {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .miniTable th,
+    .miniTable td,
+    .rawBeaconTable th,
+    .rawBeaconTable td,
+    .compareTable th,
+    .compareTable td {
+      border-bottom: 1px solid var(--table-border);
+      padding: 8px 6px;
+      text-align: left;
+      vertical-align: top;
+      color: #fff;
+      word-break: break-word;
+    }
+
+    .miniTable th,
+    .rawBeaconTable th,
+    .compareTable th {
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.3px;
+    }
+
+    .miniTable th { color: var(--accent-cyan); }
+    .rawBeaconTable th { color: var(--accent-yellow); }
+    .compareTable th { color: var(--accent-green); }
+
+    .miniTableSelectedYes,
+    .compareYes { color: var(--accent-cyan); font-weight: 800; }
+
+    .miniTableSelectedNo,
+    .compareNo { color: rgba(255,255,255,0.68); }
+
+    .compareWarn { color: #ffbd66; font-weight: 800; }
+    .rawBeaconStrong { font-weight: 800; }
+    .rawBeaconWeak { opacity: 0.75; }
+
+    .emptyState {
+      color: var(--panel-muted);
+      font-size: 12px;
+      padding: 4px 0;
+    }
+
+    ::-webkit-scrollbar { width: 10px; }
+    ::-webkit-scrollbar-track { background: #e5e7eb; }
+    ::-webkit-scrollbar-thumb { background: #9ca3af; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+
+    @media (max-width: 1200px) {
+      #viewer { right: 340px; }
+      #sidebar { width: 340px; }
+      .infoGrid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="topbar">
+    <div id="systemTitle" class="systemTitleWrap">
+    <div class="systemTitleIcon" aria-hidden="true">📊</div>
+
+    <div class="systemTitleText">
+        <div class="systemTitleMain">BLE Floor Tracking</div>
+        <div class="systemTitleSub">Real-time Monitor</div>
+    </div>
+    </div>
+    <div id="connectionStatus">Connected</div>
+    <div class="topbarControls">
+      <div class="toolbar-label"></div>
+
+      <select id="floorSelector">
+        <option value="1">Floor 1</option>
+        <option value="2" selected>Floor 2</option>
+        <option value="3">Floor 3</option>
+        <option value="4">Floor 4</option>
+        <option value="5">Floor 5</option>
+        <option value="6">Floor 6</option>
+      </select>
+
+      <button id="toggleAllFloorsBtn">Show All Floors: OFF</button>
+
+      <a href="./usage_dashboard.html" id="overviewShortcutTop" title="Open Overview Dashboard">
+        <span class="overviewShortcutTopText">OVERVIEW</span>
+        <span class="overviewShortcutTopArrow">↗</span>
+      </a>
+    </div>
+  </div>
+
+  <div id="viewer">
+    <div id="viewerLoading">Loading 3D model...</div>
+  </div>
+
+    <div id="floatingActionControls">
+    <button id="toggleTrailsBtn" class="fabBtn isOff" title="Trails" data-tooltip="Trails">
+        <span class="fabIcon">📡</span>
+        <span class="fabTooltip">Trails</span>
+    </button>
+
+    <button id="toggleHeatmapBtn" class="fabBtn isOff" title="Heatmap" data-tooltip="Heatmap">
+        <span class="fabIcon">🔥</span>
+        <span class="fabTooltip">Heatmap</span>
+    </button>
+
+    <button id="clearHeatmapBtn" class="fabBtn isDanger" title="Clear Heatmap" data-tooltip="Clear Heatmap">
+        <span class="fabIcon">🗑️</span>
+        <span class="fabTooltip">Clear Heatmap</span>
+    </button>
+    </div>
+
+  <div id="sidebar">
+    <div class="panelSection">
+      <div class="panelTitle">SYSTEM</div>
+      <div class="infoGrid">
+        <div class="infoCard"><div class="infoLabel">Current Floor</div><div class="infoValue" id="statFloor">2</div></div>
+        <div class="infoCard"><div class="infoLabel">Visible Tags</div><div class="infoValue" id="statTags">0</div></div>
+        <div class="infoCard"><div class="infoLabel">Gateways</div><div class="infoValue" id="statGateways">0</div></div>
+      </div>
+    </div>
+
+    <div class="panelSection">
+      <div class="panelTitle">SELECTED TAG</div>
+      <div class="infoGrid">
+        <div class="infoCard"><div class="infoLabel">MAC</div><div class="infoValue" id="tagMac">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Floor</div><div class="infoValue" id="tagFloor">-</div></div>
+        <div class="infoCard"><div class="infoLabel">X</div><div class="infoValue" id="tagX">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Y</div><div class="infoValue" id="tagY">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Z</div><div class="infoValue" id="tagZ">-</div></div>
+        <div class="infoCard"><div class="infoLabel">State</div><div class="infoValue" id="tagState">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Confidence</div><div class="infoValue" id="tagConfidence">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Accuracy</div><div class="infoValue" id="tagAccuracy">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Gateways Used</div><div class="infoValue" id="tagGatewayCount">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Detected Floor</div><div class="infoValue" id="tagDetectedFloor">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Held</div><div class="infoValue" id="tagHeld">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Geometry Score</div><div class="infoValue" id="tagGeometryScore">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Raw X</div><div class="infoValue" id="tagRawX">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Raw Z</div><div class="infoValue" id="tagRawZ">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Prev X</div><div class="infoValue" id="tagPrevX">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Prev Z</div><div class="infoValue" id="tagPrevZ">-</div></div>
+        <div class="infoCard" style="grid-column: 1 / -1;"><div class="infoLabel">Last Update</div><div class="infoValue" id="tagLastUpdateAge">-</div></div>
+      </div>
+    </div>
+
+    <div class="panelSection">
+      <div class="panelTitle">SELECTED GATEWAYS (<span id="selectedGatewayDebugCount">0</span>)</div>
+      <div class="panelHint">Cyan = solver selected, Yellow = related gateway, links follow same colors</div>
+      <div id="selectedGatewayDebugList"><div class="emptyState">No tag selected</div></div>
+    </div>
+
+    <div class="panelSection">
+      <div class="panelTitle">RSSI MINI TABLE</div>
+      <div id="selectedGatewayMiniTable"><div class="emptyState">No tag selected</div></div>
+    </div>
+
+    <div class="panelSection">
+      <div class="panelTitle">RAW BEACON DIAGNOSTICS (<span id="rawBeaconCount">0</span>)</div>
+      <div id="rawBeaconDiagnosticsList"><div class="emptyState">No tag selected</div></div>
+    </div>
+
+    <div class="panelSection">
+      <div class="panelTitle">COMPARE MODE (<span id="compareModeCount">0</span>)</div>
+      <div class="panelHint">Raw = beacon seen, Debug = in solver debug rows, Sel = actually selected by solver</div>
+      <div id="compareModeList"><div class="emptyState">No tag selected</div></div>
+    </div>
+
+    <div class="panelSection">
+      <div class="panelTitle">LOCAL HISTORY SUMMARY</div>
+      <div class="infoGrid">
+        <div class="infoCard"><div class="infoLabel">Avg Accuracy</div><div class="infoValue" id="historyAvgAccuracy">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Samples</div><div class="infoValue" id="historySamples">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Trail Points</div><div class="infoValue" id="historyTrailPoints">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Travel Distance</div><div class="infoValue" id="historyDistance">-</div></div>
+        <div class="infoCard"><div class="infoLabel">First Seen</div><div class="infoValue" id="historyFirstSeen">-</div></div>
+        <div class="infoCard"><div class="infoLabel">Last Seen</div><div class="infoValue" id="historyLastSeen">-</div></div>
+        <div class="infoCard" style="grid-column: 1 / -1;"><div class="infoLabel">Heat Hits</div><div class="infoValue" id="historyHeatHits">-</div></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

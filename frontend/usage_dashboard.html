@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLE Floor Tracking Dashboard</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --topbar-blue: #1565c0;
+      --topbar-blue-dark: #0f4f98;
+      --page-bg: #eef2f7;
+      --sidebar-bg: #121821;
+      --panel-bg: #4a4a4a;
+      --panel-bg-soft: #565656;
+      --panel-border: #2d2d2d;
+      --panel-title: #ffffff;
+      --panel-text: #ffffff;
+      --panel-muted: rgba(255,255,255,0.72);
+      --shadow-soft: 0 10px 24px rgba(15, 23, 42, 0.08);
+      --card-bg: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      --card-border: rgba(21, 101, 192, 0.1);
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent-cyan: #8be6ff;
+      --accent-yellow: #ffd86e;
+      --accent-green: #91ffbf;
+      --accent-red: #ff6f61;
+      --accent-blue: #4f8cff;
+      --accent-purple: #7967ff;
+      --excellent: #28a745;
+      --good: #5cb85c;
+      --fair: #ffc107;
+      --poor: #fd7e14;
+      --very-poor: #dc3545;
+      --table-border: #e2e8f0;
+      --selected: rgba(21, 101, 192, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: var(--page-bg);
+      color: var(--text-main);
+    }
+
+    .page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      background: linear-gradient(180deg, #0f4fa8 0%, #0c4693 100%);
+      border-bottom: 2px solid #0a3e86;
+      color: #fff;
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      box-shadow: 0 10px 28px rgba(9, 48, 105, 0.18);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 320px;
+      flex: 1 1 420px;
+    }
+
+    .brandIcon {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.08));
+      border: 1px solid rgba(255,255,255,0.24);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.15);
+    }
+
+    .backHomeBtn{
+      text-decoration: none;
+      color: #ffffff;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .backHomeBtn:hover{
+      transform: translateY(-1px) scale(1.04);
+      background: linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.12));
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.15),
+        0 0 14px rgba(255,255,255,0.18);
+    }
+
+    .brandText h1 {
+      margin: 0;
+      font-size: 32px;
+      line-height: 1.02;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+    }
+
+    .brandText .subtitle {
+      margin-top: 6px;
+      color: rgba(255,255,255,0.84);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .statusPill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 46px;
+      padding: 0 18px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.25);
+      background: linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.05));
+      font-weight: 800;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.15), 0 4px 10px rgba(0,0,0,0.15);
+    }
+
+    .statusPill::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #ffd166;
+      box-shadow: 0 0 8px #ffd166;
+      flex: 0 0 auto;
+    }
+
+    .statusPill.connected { color: #b6ffb1; }
+    .statusPill.connected::before { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+    .statusPill.disconnected { color: #ffb2ab; }
+    .statusPill.disconnected::before { background: #ff5e57; box-shadow: 0 0 8px #ff5e57; }
+    .statusPill.connecting { color: #ffe08a; }
+
+    .topbarControls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-left: auto;
+    }
+
+    .toolbarLabel {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      color: rgba(255,255,255,0.86);
+      text-transform: uppercase;
+    }
+
+    .toolbarSelect,
+    .toolbarBtn,
+    .toolbarInput {
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.11);
+      color: #fff;
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 700;
+      outline: none;
+      transition: 0.18s ease;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    .toolbarSelect option { color: #111827; }
+
+    .toolbarBtn { cursor: pointer; }
+    .toolbarBtn:hover,
+    .toolbarSelect:hover,
+    .toolbarInput:hover,
+    .toolbarInput:focus,
+    .toolbarSelect:focus {
+      background: rgba(255,255,255,0.18);
+      border-color: rgba(255,255,255,0.48);
+      transform: translateY(-1px);
+    }
+
+    .toolbarBtn.active {
+      background: rgba(139, 230, 255, 0.24);
+      border-color: rgba(139, 230, 255, 0.55);
+      color: #dff9ff;
+    }
+
+    .content {
+      padding: 18px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .cardsGrid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(180px, 1fr));
+      gap: 14px;
+    }
+
+    .statCard {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-soft);
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .statLabel {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .statValue {
+      font-size: 34px;
+      font-weight: 900;
+      color: #103f80;
+      line-height: 1;
+      margin-top: 10px;
+    }
+
+    .statHint {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 8px;
+      font-weight: 600;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.8fr) minmax(320px, 0.95fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: #fff;
+      border-radius: 20px;
+      border: 1px solid rgba(15, 23, 42, 0.06);
+      box-shadow: var(--shadow-soft);
+      overflow: hidden;
+    }
+
+    .panelHeader {
+      padding: 16px 18px;
+      border-bottom: 1px solid #e5edf6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panelTitleWrap h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+      color: #0f172a;
+    }
+
+    .panelTitleWrap p {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: #64748b;
+      font-weight: 600;
+    }
+
+    .panelActions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .searchInput,
+    .formSelect,
+    .dateInput,
+    .actionBtn {
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid #d6e0eb;
+      background: #fff;
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      outline: none;
+      transition: 0.18s ease;
+    }
+
+    .searchInput {
+      min-width: 260px;
+    }
+
+    .actionBtn {
+      cursor: pointer;
+      background: linear-gradient(180deg, #6b82ff 0%, #5570f6 100%);
+      color: #fff;
+      border: 1px solid rgba(85,112,246,0.52);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+    }
+
+    .actionBtn.secondary {
+      background: #f8fbff;
+      color: #0f4f98;
+      border-color: #cfe0f6;
+    }
+
+    .actionBtn.ghost {
+      background: #fff;
+      color: #334155;
+      border-color: #d6e0eb;
+    }
+
+    .actionBtn:hover,
+    .searchInput:hover,
+    .searchInput:focus,
+    .formSelect:hover,
+    .formSelect:focus,
+    .dateInput:hover,
+    .dateInput:focus {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+    }
+
+    .filtersBar {
+      padding: 0 18px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .quickRangeGroup {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chipBtn {
+      border: 1px solid #d6e0eb;
+      background: #fff;
+      border-radius: 999px;
+      height: 34px;
+      padding: 0 14px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #475569;
+      cursor: pointer;
+    }
+
+    .chipBtn.active {
+      border-color: #9bc3ff;
+      color: #114b97;
+      background: rgba(79, 140, 255, 0.08);
+    }
+
+    .mainBody {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+      padding: 0 18px 18px;
+    }
+
+    .subGrid2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .subPanel {
+      background: #fff;
+      border: 1px solid #e5edf6;
+      border-radius: 18px;
+      overflow: hidden;
+    }
+
+    .subPanelHeader {
+      padding: 14px 16px;
+      border-bottom: 1px solid #edf2f7;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .subPanelHeader h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .subPanelBody { padding: 14px 16px 16px; }
+
+    .chartArea,
+    .timelineArea {
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    .barRow {
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr) 52px;
+      gap: 10px;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    .barTrack {
+      height: 12px;
+      border-radius: 999px;
+      background: #e8edf5;
+      overflow: hidden;
+    }
+
+    .barFill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #4f8cff 0%, #7c68ff 100%);
+      transition: width 0.25s ease;
+    }
+
+    .timelineList {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .timelineItem {
+      display: grid;
+      grid-template-columns: 78px 10px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      font-size: 13px;
+    }
+
+    .timelineTime {
+      color: #475569;
+      font-weight: 800;
+    }
+
+    .timelineDot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #4f8cff;
+      margin-top: 4px;
+      box-shadow: 0 0 0 6px rgba(79, 140, 255, 0.12);
+    }
+
+    .timelineContent {
+      background: #f8fbff;
+      border: 1px solid #e1ebf6;
+      border-radius: 14px;
+      padding: 10px 12px;
+      color: #334155;
+      font-weight: 700;
+    }
+
+    .timelineMuted {
+      display: block;
+      margin-top: 6px;
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .heatmapGrid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(52px, 1fr));
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .heatCell {
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      border: 1px solid rgba(15,23,42,0.06);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .heatLegend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: #64748b;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .legendScale {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .legendStep {
+      width: 18px;
+      height: 10px;
+      border-radius: 999px;
+    }
+
+    .tableWrap {
+      overflow: auto;
+      max-height: 520px;
+      border-top: 1px solid #edf2f7;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #f8fbff;
+    }
+
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--table-border);
+      font-size: 13px;
+    }
+
+    th {
+      color: #475569;
+      font-weight: 900;
+      white-space: nowrap;
+      user-select: none;
+      cursor: pointer;
+    }
+
+    tbody tr {
+      transition: 0.18s ease;
+      cursor: pointer;
+    }
+
+    tbody tr:hover { background: #f8fbff; }
+    tbody tr.selected { background: var(--selected); }
+
+    .mono {
+      font-family: Consolas, "Courier New", monospace;
+      font-weight: 700;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .pill-floor { background: rgba(79, 140, 255, 0.1); color: #114b97; border-color: rgba(79,140,255,0.22); }
+    .pill-good { background: rgba(145, 255, 191, 0.16); color: #0e7a47; border-color: rgba(145,255,191,0.35); }
+    .pill-warn { background: rgba(255, 216, 110, 0.18); color: #7c5d00; border-color: rgba(255,216,110,0.45); }
+    .pill-bad { background: rgba(255, 111, 97, 0.16); color: #a53628; border-color: rgba(255,111,97,0.35); }
+    .pill-neutral { background: rgba(99, 102, 241, 0.12); color: #4f46e5; border-color: rgba(99,102,241,0.25); }
+
+    .rssiCell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 180px;
+    }
+
+    .rssiBarWrap {
+      width: 120px;
+      height: 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+      flex: 0 0 auto;
+    }
+
+    .rssiBar { height: 100%; border-radius: inherit; }
+
+    .sidebar {
+      background: var(--sidebar-bg);
+      border-radius: 20px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--shadow-soft);
+      position: sticky;
+      top: 18px;
+    }
+
+    .sidePanel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 14px;
+      color: var(--panel-text);
+    }
+
+    .sidePanel h3 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      border-bottom: 1px solid rgba(255,255,255,0.15);
+      padding-bottom: 8px;
+    }
+
+    .infoList {
+      display: grid;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .infoRow {
+      display: grid;
+      grid-template-columns: 118px minmax(0, 1fr);
+      gap: 10px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .infoLabel { color: var(--panel-muted); font-weight: 700; }
+    .infoValue { color: #fff; font-weight: 800; }
+
+    .gatewayList,
+    .activityList,
+    .historyList {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 260px;
+      overflow: auto;
+      padding-right: 4px;
+    }
+
+    .gatewayCard,
+    .activityCard,
+    .historyCard {
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.05);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: grid;
+      gap: 6px;
+      font-size: 12px;
+      color: #fff;
+    }
+
+    .gatewayCardTitle,
+    .activityCardTitle,
+    .historyCardTitle {
+      font-weight: 900;
+      letter-spacing: 0.2px;
+    }
+
+    .gatewayMeta,
+    .activityMeta,
+    .historyMeta {
+      color: var(--panel-muted);
+      line-height: 1.45;
+      font-weight: 600;
+    }
+
+    .emptyState {
+      padding: 28px 18px;
+      text-align: center;
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    .tableMeta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    .mutedTag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 6px 10px;
+      background: #f4f8ff;
+      border: 1px solid #dbe7f7;
+    }
+
+    @media (max-width: 1450px) {
+      .cardsGrid { grid-template-columns: repeat(3, minmax(180px, 1fr)); }
+    }
+
+    @media (max-width: 1180px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .subGrid2 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 760px) {
+      .content { padding: 12px; }
+      .cardsGrid { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+      .brandText h1 { font-size: 26px; }
+      .searchInput { min-width: 100%; }
+      .topbar { padding: 14px; }
+      .panelHeader, .filtersBar, .mainBody { padding-left: 14px; padding-right: 14px; }
+      .timelineItem { grid-template-columns: 64px 10px minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <a href="./index.html" class="brandIcon backHomeBtn" title="Back to Main Monitor">📶</a>
+          <div class="brandText">
+            <h1>BLE Floor Tracking Dashboard</h1>
+            <div class="subtitle">Analytics / History / Debug Summary สำหรับ BLE Tag Floor Tracking</div>
+          </div>
+        </div>
+
+        <div class="statusPill connecting" id="connectionStatus">กำลังเชื่อมต่อ...</div>
+
+        <div class="topbarControls">
+          <span class="toolbarLabel">Floor</span>
+          <select class="toolbarSelect" id="topFloorSelect">
+            <option value="all">ทุกชั้น</option>
+            <option value="1">Floor 1</option>
+            <option value="2">Floor 2</option>
+            <option value="3">Floor 3</option>
+            <option value="4">Floor 4</option>
+            <option value="5">Floor 5</option>
+            <option value="6">Floor 6</option>
+          </select>
+
+          <button class="toolbarBtn active" id="autoRefreshBtn">Auto Refresh</button>
+          <button class="toolbarBtn" id="refreshDashboardBtn">Refresh</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="cardsGrid">
+          <article class="statCard">
+            <div class="statLabel">Active Tags</div>
+            <div class="statValue" id="statActiveTags">0</div>
+            <div class="statHint" id="statActiveTagsHint">แท็กที่มีสถานะล่าสุดจาก latest_tag_state</div>
+          </article>
+
+          <article class="statCard">
+            <div class="statLabel">Floor Sessions</div>
+            <div class="statValue" id="statSessions">0</div>
+            <div class="statHint" id="statSessionsHint">จำนวน sessions จาก tag_floor_sessions</div>
+          </article>
+
+          <article class="statCard">
+            <div class="statLabel">Dwell Time</div>
+            <div class="statValue" id="statDwellTime">0m</div>
+            <div class="statHint" id="statDwellTimeHint">เวลารวมที่ tag อยู่ตามแต่ละชั้น</div>
+          </article>
+
+          <article class="statCard">
+            <div class="statLabel">Top Floor</div>
+            <div class="statValue" id="statTopFloor">-</div>
+            <div class="statHint" id="statTopFloorHint">ชั้นที่มี usage มากสุดในข้อมูลปัจจุบัน</div>
+          </article>
+
+          <article class="statCard">
+            <div class="statLabel">Messages</div>
+            <div class="statValue" id="statMessages">0</div>
+            <div class="statHint" id="statMessagesHint">จำนวน socket / beacon updates ที่ dashboard ได้รับ</div>
+          </article>
+
+          <article class="statCard">
+            <div class="statLabel">History Rows</div>
+            <div class="statValue" id="statRows">0</div>
+            <div class="statHint" id="statRowsHint">จำนวน snapshots จาก position_history</div>
+          </article>
+        </section>
+
+        <section class="layout">
+          <div class="panel">
+            <div class="panelHeader">
+              <div class="panelTitleWrap">
+                <h2>Floor Usage Analytics</h2>
+                <p>หน้า dashboard นี้ตั้งใจให้เป็น analytics / floor history page ไม่ใช่ realtime monitor หลัก</p>
+              </div>
+              <div class="panelActions">
+                <input class="searchInput" type="text" id="searchInput" placeholder="ค้นหา Tag MAC เช่น C4D36AD87AD8 หรือท้าย 7176" />
+                <select class="formSelect" id="tagSelect">
+                  <option value="all">ทุก Tag</option>
+                </select>
+                <select class="formSelect" id="sortSelect">
+                  <option value="activity_desc">Usage มากสุด</option>
+                  <option value="last_seen_desc">ล่าสุด</option>
+                  <option value="dwell_desc">เวลาใช้งานมากสุด</option>
+                  <option value="rssi_desc">RSSI แรงสุด</option>
+                  <option value="tag_asc">Tag A-Z</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="filtersBar">
+              <input class="dateInput" type="date" id="startDateInput" />
+              <input class="dateInput" type="date" id="endDateInput" />
+              <select class="formSelect" id="floorSelect">
+                <option value="all">ทุกชั้น</option>
+                <option value="1">Floor 1</option>
+                <option value="2">Floor 2</option>
+                <option value="3">Floor 3</option>
+                <option value="4">Floor 4</option>
+                <option value="5">Floor 5</option>
+                <option value="6">Floor 6</option>
+                <option value="unknown">Unknown</option>
+              </select>
+              <div class="quickRangeGroup" id="quickRangeGroup">
+                <button class="chipBtn active" data-range="today">วันนี้</button>
+                <button class="chipBtn" data-range="3d">3 วัน</button>
+                <button class="chipBtn" data-range="7d">7 วัน</button>
+                <button class="chipBtn" data-range="30d">30 วัน</button>
+              </div>
+              <button class="actionBtn secondary" id="applyFiltersBtn">Apply Filters</button>
+              <button class="actionBtn ghost" id="clearFiltersBtn">Reset Filters</button>
+            </div>
+
+            <div class="mainBody">
+              <div class="subGrid2">
+                <section class="subPanel">
+                  <div class="subPanelHeader">
+                    <h3>Usage by Tag</h3>
+                    <div class="tableMeta"><span class="mutedTag">อันดับ tag ที่มี history snapshots มากสุด</span></div>
+                  </div>
+                  <div class="subPanelBody chartArea" id="usageChartArea"></div>
+                </section>
+
+                <section class="subPanel">
+                  <div class="subPanelHeader">
+                    <h3>Floor Event Timeline</h3>
+                    <div class="tableMeta"><span class="mutedTag">floor_change / tag_found / tag_lost ล่าสุด</span></div>
+                  </div>
+                  <div class="subPanelBody timelineArea" id="timelineArea"></div>
+                </section>
+              </div>
+
+              <div class="subGrid2">
+                <section class="subPanel">
+                  <div class="subPanelHeader">
+                    <h3>Floor Dwell Summary</h3>
+                    <div class="tableMeta"><span class="mutedTag">เวลาที่ tag อยู่แต่ละชั้นจาก floor sessions</span></div>
+                  </div>
+                  <div class="subPanelBody chartArea" id="floorDwellArea"></div>
+                </section>
+
+                <section class="subPanel">
+                  <div class="subPanelHeader">
+                    <h3>Heatmap Usage</h3>
+                    <div class="tableMeta"><span class="mutedTag">ความหนาแน่นของตำแหน่งจาก position history</span></div>
+                  </div>
+                  <div class="subPanelBody">
+                    <div class="heatLegend">
+                      <span>ต่ำ</span>
+                      <div class="legendScale">
+                        <span class="legendStep" style="background: rgba(79,140,255,0.16);"></span>
+                        <span class="legendStep" style="background: rgba(79,140,255,0.34);"></span>
+                        <span class="legendStep" style="background: rgba(79,140,255,0.52);"></span>
+                        <span class="legendStep" style="background: rgba(79,140,255,0.70);"></span>
+                        <span class="legendStep" style="background: rgba(79,140,255,0.92);"></span>
+                      </div>
+                      <span>สูง</span>
+                    </div>
+                    <div class="heatmapGrid" id="heatmapGrid"></div>
+                  </div>
+                </section>
+              </div>
+
+              <div class="usageTablePanel">
+                <div class="panelHeader">
+                  <div class="panelTitleWrap">
+                    <h2>Usage Table</h2>
+                    <p>คลิกแต่ละแถวเพื่อดูรายละเอียด tag, floor history, sessions และ events ทางขวา</p>
+                  </div>
+                  <div class="tableMeta" id="tableMeta">0 rows</div>
+                </div>
+                <div class="tableWrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-sort="tag_mac">Tag</th>
+                        <th data-sort="floor">Floor</th>
+                        <th data-sort="hits">Hits</th>
+                        <th data-sort="dwell_minutes">Dwell</th>
+                        <th data-sort="best_rssi">Best RSSI</th>
+                        <th data-sort="last_seen_ms">Last Seen</th>
+                        <th data-sort="top_gateway">Top Gateway</th>
+                      </tr>
+                    </thead>
+                    <tbody id="usageTableBody">
+                      <tr><td colspan="7"><div class="emptyState">รอข้อมูล latest_tag_state / position_history / floor events จาก backend...</div></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="sidebar">
+            <section class="sidePanel">
+              <h3>Selected Tag</h3>
+              <div class="infoList" id="selectedTagInfo"></div>
+            </section>
+
+            <section class="sidePanel">
+              <h3>Gateway Summary</h3>
+              <div class="gatewayList" id="selectedGatewaysList"></div>
+            </section>
+
+            <section class="sidePanel">
+              <h3>Recent Floor Activity</h3>
+              <div class="activityList" id="recentActivityList"></div>
+            </section>
+
+            <section class="sidePanel">
+              <h3>Floor History Summary</h3>
+              <div class="historyList" id="localHistoryList"></div>
+            </section>
+          </aside>
+        </section>
+      </main>
+  </div>
+
+  <script src="./usage_dashboard.js"></script>
+</body>
+</html>
